@@ -11,7 +11,7 @@
 <div class="eyebrow">EE 250 / FORMULA ELECTRIC</div>
 <h1>Six-cell voltage monitor</h1>
 <div class="muted">Resistor-ladder measurements · receive-only laptop telemetry</div>
-<div class="banner"><span class="pill" id="mode">CONNECTING</span><strong>Bench voltage readings</strong><br><small>Cells flash red below 3.000 V using the latest raw reading. Display indication only; no hardware control.</small></div>
+<div class="banner"><span class="pill" id="mode">CONNECTING</span><strong>Bench voltage readings</strong><br><small>Cells flash red below 3.900 V using the latest raw reading. Display indication only; no hardware control.</small></div>
 <div id="browser-status" class="bad" role="status"></div>
 <div class="status" aria-live="polite"><span id="connection">Waiting for application…</span><span id="freshness"></span><span id="report-status"></span><span id="window"></span></div>
 <div id="source" class="muted"></div>
@@ -21,7 +21,7 @@
 <div class="metric"><small>Smoothed maximum</small><strong id="maximum">—</strong></div>
 <div class="metric"><small>Smoothed voltage spread</small><strong id="spread">—</strong></div>
 </div>
-<section class="panel"><h2>Six-cell heatmap · latest raw voltages</h2><div class="cells" id="cells"></div><p class="muted"><small>Green = 3.000 V or above · flashing red = below 3.000 V · gray = unavailable. The deviation below each voltage uses smoothed measurements.</small></p><div id="active" role="status"></div></section>
+<section class="panel"><h2>Six-cell heatmap · latest raw voltages</h2><div class="cells" id="cells"></div><p class="muted"><small>Green = 3.900 V or above · flashing red = below 3.900 V · gray = unavailable. The deviation below each voltage uses smoothed measurements.</small></p><div id="active" role="status"></div></section>
 <div class="grid">
 <section class="panel"><h2>Raw and smoothed measurements</h2><div class="muted" id="sample-time">No complete valid report received</div><table><thead><tr><th>Cell</th><th>Latest raw</th><th>Smoothed</th><th>Δ median</th></tr></thead><tbody id="readings"></tbody></table><p><small>Raw values reflect the incoming report (N/A includes missing inputs). Smoothed values and metrics are from the last complete valid report. Gaps reset the averaging window and pending detection runs.</small></p></section>
 <section class="panel"><h2>Firmware diagnostics</h2><pre id="diagnostics">Waiting for firmware diagnostics…</pre></section>
@@ -60,10 +60,10 @@ function render(s){
   $('delta-'+i).textContent=signed(delta);
   $('cell-'+i).style.background=Number.isFinite(raw)?'#14352f':'#172737';
   $('cell-'+i).classList.toggle('low-voltage',low);
-  $('alert-'+i).textContent=low?'LOW · BELOW 3.000 V':Number.isFinite(raw)?'':'UNAVAILABLE';
+  $('alert-'+i).textContent=low?'LOW · BELOW 3.900 V':Number.isFinite(raw)?'':'UNAVAILABLE';
  }
  const lowCells=s.under_voltage.flatMap((low,i)=>low?[i+1]:[]);
- $('active').textContent=lowCells.length?`Below 3.000 V: cell ${lowCells.join(', ')}`:rawFresh&&s.raw_live_v.every(Number.isFinite)?'All six cells at or above 3.000 V':'Waiting for current voltage readings';
+ $('active').textContent=lowCells.length?`Below 3.900 V: cell ${lowCells.join(', ')}`:rawFresh&&s.raw_live_v.every(Number.isFinite)?'All six cells at or above 3.900 V':'Waiting for current voltage readings';
  $('active').className=lowCells.length?'bad':'good';
  $('diagnostics').textContent=s.diagnostics.length?s.diagnostics.map(d=>`${d.timestamp}  ${d.text}`).join('\n'):'No diagnostics received. Older firmware may send only cell readings.';
  const history=s.history, max=Math.max(.01,...history.map(p=>p.spread_v));

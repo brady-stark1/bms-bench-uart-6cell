@@ -173,9 +173,9 @@ class Monitor:
             raw_fresh = (self.last_reading is not None and
                          now - self.last_reading <= self.config.stale_after_seconds and
                          self.connection not in ("disconnected", "error"))
-            under_voltage = [raw_fresh and value is not None and value < 3.0
+            under_voltage = [raw_fresh and value is not None and value < 3.9
                              for value in self.raw_live]
-            return dict(raw_data_fresh=raw_fresh, under_voltage=under_voltage, low_voltage_threshold_v=3.0,
+            return dict(raw_data_fresh=raw_fresh, under_voltage=under_voltage, low_voltage_threshold_v=3.9,
                         diagnostics=list(self.diagnostics), mode=self.mode, connection=self.connection, message=self.message,
                         data_stale=self.stale, report_status=self.report_status,
                         last_valid_age_seconds=None if self.last_valid is None else max(0, now - self.last_valid),

@@ -278,12 +278,12 @@ class RuntimeTests(unittest.TestCase):
 
     def test_low_voltage_uses_raw_strict_threshold_and_recovers(self):
         self.monitor.processor = Processor(Config(moving_average_window=5))
-        self.report([3.7] * 6)
-        self.report([2.999, 3.000, 3.001, 0.0, -0.019, 3.7])
+        self.report([4.0] * 6)
+        self.report([3.899, 3.900, 3.901, 0.0, -0.019, 4.0])
         state = self.monitor.state()
         self.assertEqual(state['under_voltage'], [True, False, False, True, True, False])
-        self.assertGreater(state['latest']['smoothed_v'][0], 3.0)
-        self.report([3.0] * 6)
+        self.assertGreater(state['latest']['smoothed_v'][0], 3.9)
+        self.report([3.9] * 6)
         self.assertEqual(self.monitor.state()['under_voltage'], [False] * 6)
 
     def test_low_voltage_unavailable_disconnect_stale_and_metadata(self):

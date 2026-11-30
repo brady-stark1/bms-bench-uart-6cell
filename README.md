@@ -63,9 +63,9 @@ using that port. Open **http://127.0.0.1:8765** and refresh the page after an
 update. Keep Terminal running. Serial mode is now the default; demo input is
 only generated when explicitly selected.
 
-Each cell card shows its latest **raw voltage**. Below **3.000 V** it flashes
-red with a LOW label; exactly 3.000 V does not trigger. The flash clears on the
-next reading at or above 3.000 V. Smoothing does not delay the indication.
+Each cell card shows its latest **raw voltage**. Below **3.900 V** it flashes
+red with a LOW label; exactly 3.900 V does not trigger. The flash clears on the
+next reading at or above 3.900 V. Smoothing does not delay the indication.
 Missing/disconnected/stale data is gray and unavailable. Browser connection
 failure removes the flashing indication. Reduced-motion settings show solid
 red instead. This indication is a bench display setting, not a hardware action.

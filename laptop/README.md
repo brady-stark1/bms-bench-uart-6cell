@@ -14,8 +14,8 @@ Serial mode is the default and requires a port; demo is explicit.
 
 ## Display behavior
 
-- Six raw-voltage cards: green at/above 3.000 V, flashing red below 3.000 V.
-- Strict threshold: 2.999 V triggers; 3.000 V does not. Recovery is immediate
+- Six raw-voltage cards: green at/above 3.900 V, flashing red below 3.900 V.
+- Strict threshold: 3.899 V triggers; 3.900 V does not. Recovery is immediate
   on the next raw reading. Reduced-motion preference uses solid red.
 - N/A is unavailable, never zero. Disconnection, stale cell input (default
   3.5 s), malformed lines and browser connection failure remove the flash.
@@ -37,10 +37,10 @@ Replay this labeled synthetic example to see normal, low and recovered values:
 python3 laptop/run.py --mode replay --replay laptop/examples/bench_low_voltage.csv
 ```
 
-Cell 3 drops to 2.999 V and recovers to exactly 3.000 V. This is recorded
+Cell 3 drops to 3.899 V and recovers to exactly 3.900 V. This is recorded
 synthetic test data, not a board measurement. A separate relative-deviation
 example remains available with `--mode demo`; it rises rather than dropping
-below 3 V. Demo/replay never open serial and need no external packages.
+below 3.9 V. Demo/replay never open serial and need no external packages.
 
 ## Logging and processing
 
@@ -65,7 +65,7 @@ python3 laptop/run.py --mode demo --headless --speed 100
 
 Edit `laptop/config.json` and restart to change averaging, freshness, port or
 legacy demo-deviation settings. `--config PATH` selects another file. The GUI's
-strict 3.000 V raw-voltage threshold is fixed separately.
+strict 3.900 V raw-voltage threshold is fixed separately.
 
 ## Checks
 
