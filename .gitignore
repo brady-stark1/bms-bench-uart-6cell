@@ -4,3 +4,9 @@
 .build/
 /Debug/
 /Release/
+
+# Laptop telemetry
+laptop/logs/
+laptop/.venv/
+__pycache__/
+*.pyc

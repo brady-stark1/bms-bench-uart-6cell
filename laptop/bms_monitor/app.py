@@ -39,7 +39,7 @@ def handler_for(monitor):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("serial", "demo", "replay"), default="demo")
+    parser.add_argument("--mode", choices=("serial", "demo", "replay"), default="serial")
     parser.add_argument("--config", type=Path, default=ROOT / "config.json")
     parser.add_argument("--port", help="Live serial port, overriding config.serial_port")
     parser.add_argument("--replay", type=Path, help="CSV with timestamp and raw_1_v..raw_6_v")

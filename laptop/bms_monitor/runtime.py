@@ -41,7 +41,7 @@ class CsvLogs:
     def line(self, line, parsed, timestamp, received_at):
         self.lines.writerow(dict(timestamp=timestamp, received_at=received_at, mode=self.mode,
                                  cell=parsed[0] if parsed else "", raw_v=parsed[1] if parsed and parsed[1] is not None else "",
-                                 parse_status=("valid" if parsed[1] is not None else "N/A") if parsed else "malformed",
+                                 parse_status=("valid" if parsed[1] is not None else "N/A") if parsed else ("diagnostic" if line.startswith(("# bench ", "# bridge ")) else "malformed"),
                                  uart_line=line))
 
     def sample(self, sample):
@@ -76,11 +76,12 @@ class Monitor:
         self.connection = "starting"
         self.message = "Waiting for input"
         self.report_status = "waiting"
-        self.last_line = self.last_valid = None
+        self.last_line = self.last_valid = self.last_reading = None
         self.stale = True
         self.dropped_reports = 0
         self.malformed_lines = 0
         self.invalid_reports = 0
+        self.diagnostics = deque(maxlen=8)
 
     def _break(self, message):
         self.processor.break_sequence()
@@ -109,6 +110,12 @@ class Monitor:
             parsed = parse_line(line)
             self.logs.line(line, parsed, timestamp, received_at)
             self.last_line = now
+            if line.startswith(("# bench ", "# bridge ")):
+                # Metadata is outside the ordered six-cell frame; preserve it
+                # without treating it as a missing/invalid measurement.
+                self.diagnostics.append(dict(timestamp=timestamp, text=line[:256]))
+                self.logs.flush()
+                return
             if parsed is None:
                 self.malformed_lines += 1
                 self.assembler.reset()
@@ -116,6 +123,7 @@ class Monitor:
                 self._break("malformed input")
                 self.logs.flush()
                 return
+            self.last_reading = now
             index, value = parsed
             if index == 1:
                 self.raw_live = [None] * CELL_COUNT
@@ -162,7 +170,13 @@ class Monitor:
         with self.lock:
             self.poll()
             now = self.clock()
-            return dict(mode=self.mode, connection=self.connection, message=self.message,
+            raw_fresh = (self.last_reading is not None and
+                         now - self.last_reading <= self.config.stale_after_seconds and
+                         self.connection not in ("disconnected", "error"))
+            under_voltage = [raw_fresh and value is not None and value < 3.0
+                             for value in self.raw_live]
+            return dict(raw_data_fresh=raw_fresh, under_voltage=under_voltage, low_voltage_threshold_v=3.0,
+                        diagnostics=list(self.diagnostics), mode=self.mode, connection=self.connection, message=self.message,
                         data_stale=self.stale, report_status=self.report_status,
                         last_valid_age_seconds=None if self.last_valid is None else max(0, now - self.last_valid),
                         last_line_age_seconds=None if self.last_line is None else max(0, now - self.last_line),

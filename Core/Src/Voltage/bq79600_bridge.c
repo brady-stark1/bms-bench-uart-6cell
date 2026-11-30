@@ -1,4 +1,5 @@
 #include "Voltage/bq79600_bridge.h"
+#include "Voltage/bq79600_reader.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -14,6 +15,18 @@
 #define BQ79600_REG_OTP_ECC_DATAIN1       0x0343U
 #define BQ79600_REG_DEVICE_CONFIG         0x2001U
 #define BQ79600_REG_COMM_TIMEOUT          0x2005U
+#define BQ79600_REG_FAULT_SUMMARY         0x2100U
+#define BQ79600_REG_FAULT_SYS             0x2102U
+#define BQ79600_REG_FAULT_PWR             0x2103U
+#define BQ79600_REG_FAULT_COMM1           0x2104U
+#define BQ79600_REG_FAULT_COMM2           0x2105U
+#define BQ79600_REG_DEBUG_COMM_STAT       0x2300U
+#define BQ79600_REG_DEBUG_SPI_PHY         0x2301U
+#define BQ79600_REG_DEBUG_SPI_FRAME       0x2302U
+#define BQ79600_REG_DEBUG_COMH_PHY        0x2304U
+#define BQ79600_REG_DEBUG_COMH_FRAME      0x2305U
+#define BQ79600_REG_DEBUG_COML_PHY        0x2306U
+#define BQ79600_REG_DEBUG_COML_FRAME      0x2307U
 #define BQ79600_CONTROL1_SEND_WAKE        0x20U
 #define BQ79600_CONTROL1_AUTO_ADDRESS     0x01U
 #define BQ79600_COMM_STACK                0x02U
@@ -306,6 +319,23 @@ static void set_failure(bq79600_bringup_result_t *result,
     result->failed_step = step;
 }
 
+static void probe_bridge_device_config(SPI_HandleTypeDef *spi,
+    bq79600_bringup_result_t *result)
+{
+    uint8_t response[BQ79600_RESPONSE_BYTES_ONE_REGISTER];
+    uint8_t value;
+
+    if (read_registers(spi, BQ796XX_SINGLE, 0U,
+        BQ79600_REG_DEVICE_CONFIG, 1U, response) != BQ79600_BRINGUP_OK) {
+        return;
+    }
+    if (validate_response(response, 0U, BQ79600_REG_DEVICE_CONFIG,
+        &value) == BQ79600_BRINGUP_OK) {
+        result->bridge_device_config = value;
+        result->bridge_response_valid = 1U;
+    }
+}
+
 bq79600_bringup_status_t bq79600_stack_bringup(
     SPI_HandleTypeDef *spi, uint8_t stack_devices,
     bq79600_bringup_result_t *result)
@@ -385,6 +415,7 @@ bq79600_bringup_status_t bq79600_stack_bringup(
             stack_devices, response);
         if (status != BQ79600_BRINGUP_OK) {
             set_failure(result, status, BQ79600_STEP_READ_DLL_SYNC);
+            probe_bridge_device_config(spi, result);
             return status;
         }
         /* These reads exist to synchronize the read-direction DLL. TI notes
@@ -438,6 +469,7 @@ bq79600_bringup_status_t bq79600_stack_bringup(
         set_failure(result, status, BQ79600_STEP_VERIFY_BRIDGE);
         return status;
     }
+    result->bridge_response_valid = 1U;
     if (result->bridge_device_config != BQ79600_EXPECTED_DEVICE_CONFIG) {
         set_failure(result, BQ79600_BRINGUP_DEVICE_CONFIG_MISMATCH,
             BQ79600_STEP_VERIFY_BRIDGE);
@@ -546,29 +578,133 @@ bq79600_bringup_status_t bq79600_configure_measurements(
 }
 
 
-bq79600_bringup_status_t bq79600_read_cell_voltages(
-    SPI_HandleTypeDef *spi, int32_t cell_mv[BENCH_CELL_COUNT])
+bq79600_bringup_status_t bq79600_read_comm_diagnostics(
+    SPI_HandleTypeDef *spi, bq79600_comm_diag_t *diag)
 {
-    uint8_t response[BQ79616_RESPONSE_OVERHEAD_BYTES + 2U * BENCH_CELL_COUNT];
-    bq79600_bringup_status_t status;
-    bq79616_decode_status_t decoded;
+    static const struct {
+        uint16_t address;
+        size_t offset;
+    } registers[] = {
+        {BQ79600_REG_DEVICE_CONFIG,
+            offsetof(bq79600_comm_diag_t, device_config)},
+        {BQ79600_REG_FAULT_SUMMARY,
+            offsetof(bq79600_comm_diag_t, fault_summary)},
+        {BQ79600_REG_FAULT_SYS, offsetof(bq79600_comm_diag_t, fault_sys)},
+        {BQ79600_REG_FAULT_PWR, offsetof(bq79600_comm_diag_t, fault_pwr)},
+        {BQ79600_REG_FAULT_COMM1,
+            offsetof(bq79600_comm_diag_t, fault_comm1)},
+        {BQ79600_REG_FAULT_COMM2,
+            offsetof(bq79600_comm_diag_t, fault_comm2)},
+        {BQ79600_REG_DEBUG_COMM_STAT,
+            offsetof(bq79600_comm_diag_t, debug_comm_stat)},
+        {BQ79600_REG_DEBUG_SPI_PHY,
+            offsetof(bq79600_comm_diag_t, debug_spi_phy)},
+        {BQ79600_REG_DEBUG_SPI_FRAME,
+            offsetof(bq79600_comm_diag_t, debug_spi_frame)},
+        {BQ79600_REG_DEBUG_COMH_PHY,
+            offsetof(bq79600_comm_diag_t, debug_comh_phy)},
+        {BQ79600_REG_DEBUG_COMH_FRAME,
+            offsetof(bq79600_comm_diag_t, debug_comh_frame)},
+        {BQ79600_REG_DEBUG_COML_PHY,
+            offsetof(bq79600_comm_diag_t, debug_coml_phy)},
+        {BQ79600_REG_DEBUG_COML_FRAME,
+            offsetof(bq79600_comm_diag_t, debug_coml_frame)}
+    };
+    uint8_t response[BQ79600_RESPONSE_BYTES_ONE_REGISTER];
+    bq79600_bringup_status_t status = BQ79600_BRINGUP_OK;
+    uint8_t index;
 
-    if (spi == NULL || cell_mv == NULL) {
+    if (diag == NULL) {
         return BQ79600_BRINGUP_INVALID_ARGUMENT;
     }
-    status = read_block(spi, BQ796XX_STACK, 0U,
-        bq79616_cell_block_address(BENCH_CELL_COUNT),
-        2U * BENCH_CELL_COUNT, BENCH_DEVICE_COUNT, response);
-    if (status != BQ79600_BRINGUP_OK) {
-        (void)comm_clear(spi);
-        return status;
+    memset(diag, 0, sizeof(*diag));
+    if (spi == NULL || spi->Instance != SPI1) {
+        diag->read_status = BQ79600_BRINGUP_INVALID_ARGUMENT;
+        diag->probe_status = BQ79600_BRINGUP_INVALID_ARGUMENT;
+        return diag->read_status;
     }
-    decoded = bq79616_decode_cells(response, sizeof(response),
-        BENCH_DEVICE_COUNT, BENCH_CELL_COUNT, cell_mv);
-    if (decoded != BQ79616_DECODE_OK) {
-        (void)comm_clear(spi);
-        return (decoded == BQ79616_DECODE_BAD_CRC) ?
-            BQ79600_BRINGUP_RESPONSE_CRC : BQ79600_BRINGUP_RESPONSE_FORMAT;
+    for (index = 0U; index < sizeof(registers) / sizeof(registers[0]) &&
+        status == BQ79600_BRINGUP_OK; index++) {
+        status = read_registers(spi, BQ796XX_SINGLE, 0U,
+            registers[index].address, 1U, response);
+        if (status == BQ79600_BRINGUP_OK) {
+            status = validate_response(response, 0U,
+                registers[index].address,
+                (uint8_t *)diag + registers[index].offset);
+            if (status != BQ79600_BRINGUP_OK) {
+                (void)comm_clear(spi);
+            }
+        }
     }
-    return BQ79600_BRINGUP_OK;
+    diag->read_status = status;
+
+    /* Bridge registers are read first so they reflect the bring-up failure,
+     * not this probe. A response that parses but is wrong stays in
+     * probe_frame for inspection. */
+    diag->probe_status = read_registers(spi, BQ796XX_SINGLE, 1U,
+        BQ79600_REG_DIR0_ADDR, 1U, diag->probe_frame);
+    if (diag->probe_status == BQ79600_BRINGUP_OK) {
+        diag->probe_status = validate_response(diag->probe_frame, 1U,
+            BQ79600_REG_DIR0_ADDR, &diag->probe_address);
+        if (diag->probe_status != BQ79600_BRINGUP_OK) {
+            (void)comm_clear(spi);
+        }
+    }
+    return status;
+}
+
+/* Same ready/command/response sequencer as the 12-cell project. Bench
+ * transfers are bounded full-duplex polling calls instead of RTOS/DMA. */
+bq79600_bringup_status_t bq79600_read_cell_voltages(
+    SPI_HandleTypeDef *spi, int32_t cell_mv[BENCH_CELL_COUNT],
+    bq79600_reader_error_t *last_error)
+{
+    bq79600_reader_t reader;
+    bq79600_reader_inputs_t inputs = {0};
+    bq79600_reader_transfer_t transfer;
+
+    if (spi == NULL || cell_mv == NULL || last_error == NULL) {
+        return BQ79600_BRINGUP_INVALID_ARGUMENT;
+    }
+    (void)bq79600_reader_init(&reader, BENCH_DEVICE_COUNT, BENCH_CELL_COUNT);
+    for (;;) {
+        bq79600_reader_event_t event;
+        inputs.now_ms = HAL_GetTick();
+        inputs.ready = (HAL_GPIO_ReadPin(AMS_AFE_SPI_READY_GPIO_PORT,
+            AMS_AFE_SPI_READY_PIN) == GPIO_PIN_SET) ? 1U : 0U;
+        event = bq79600_reader_step(&reader, &inputs, &transfer);
+        inputs.transfer_done = inputs.transfer_error = 0U;
+        if (event == BQ79600_READER_START_TRANSFER) {
+            HAL_StatusTypeDef status;
+            HAL_GPIO_WritePin(AMS_AFE_CS_GPIO_PORT, AMS_AFE_CS_PIN, GPIO_PIN_RESET);
+            delay_us(BQ79600_SPI_FRAME_GUARD_US);
+            status = HAL_SPI_TransmitReceive(spi, (uint8_t *)transfer.tx,
+                transfer.rx, transfer.length, BQ79600_READER_TRANSFER_TIMEOUT_MS);
+            delay_us(BQ79600_SPI_FRAME_GUARD_US);
+            HAL_GPIO_WritePin(AMS_AFE_CS_GPIO_PORT, AMS_AFE_CS_PIN, GPIO_PIN_SET);
+            delay_us(BQ79600_SPI_FRAME_GUARD_US);
+            inputs.transfer_done = (status == HAL_OK) ? 1U : 0U;
+            inputs.transfer_error = (status != HAL_OK) ? 1U : 0U;
+        } else if (event == BQ79600_READER_SAMPLE_READY) {
+            memcpy(cell_mv, reader.cell_mv, sizeof(reader.cell_mv));
+            *last_error = BQ79600_READER_ERROR_NONE;
+            return BQ79600_BRINGUP_OK;
+        } else if (event == BQ79600_READER_FAILED) {
+            *last_error = reader.last_error;
+            (void)comm_clear(spi);
+            switch (reader.last_error) {
+                case BQ79600_READER_ERROR_READY_TIMEOUT:
+                case BQ79600_READER_ERROR_TRANSFER_TIMEOUT:
+                    return BQ79600_BRINGUP_RDY_TIMEOUT;
+                case BQ79600_READER_ERROR_TRANSFER_FAILED:
+                    return BQ79600_BRINGUP_SPI_ERROR;
+                case BQ79600_READER_ERROR_BAD_CRC:
+                    return BQ79600_BRINGUP_RESPONSE_CRC;
+                default:
+                    return BQ79600_BRINGUP_RESPONSE_FORMAT;
+            }
+        } else {
+            HAL_Delay(1U);
+        }
+    }
 }

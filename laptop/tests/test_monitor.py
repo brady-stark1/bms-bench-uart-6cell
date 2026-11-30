@@ -276,6 +276,41 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(monitor.latest['window_samples'], 1)
         self.assertEqual(monitor.latest['smoothed_v'], [3.9] * 6)
 
+    def test_low_voltage_uses_raw_strict_threshold_and_recovers(self):
+        self.monitor.processor = Processor(Config(moving_average_window=5))
+        self.report([3.7] * 6)
+        self.report([2.999, 3.000, 3.001, 0.0, -0.019, 3.7])
+        state = self.monitor.state()
+        self.assertEqual(state['under_voltage'], [True, False, False, True, True, False])
+        self.assertGreater(state['latest']['smoothed_v'][0], 3.0)
+        self.report([3.0] * 6)
+        self.assertEqual(self.monitor.state()['under_voltage'], [False] * 6)
+
+    def test_low_voltage_unavailable_disconnect_stale_and_metadata(self):
+        self.report([2.8] * 6)
+        self.now = 4
+        self.monitor.feed('# bench status=OK step=NONE')
+        self.assertEqual(self.monitor.state()['under_voltage'], [False] * 6)
+        self.report([None] * 6)
+        self.assertEqual(self.monitor.state()['under_voltage'], [False] * 6)
+        self.report([2.8] * 6)
+        self.monitor.connection_status('disconnected', 'unplugged')
+        self.assertEqual(self.monitor.state()['under_voltage'], [False] * 6)
+
+    def test_diagnostics_do_not_break_voltage_frames(self):
+        self.monitor.feed('cell[1]=2.900 V')
+        self.monitor.feed('# bench status=OK step=NONE')
+        self.monitor.feed('# bridge read=OK config=0x14')
+        for i in range(2, 7):
+            self.monitor.feed(f'cell[{i}]=3.700 V')
+        state = self.monitor.state()
+        self.assertEqual(state['latest']['raw_v'], [2.9] + [3.7] * 5)
+        self.assertEqual(state['malformed_lines'], 0)
+        self.assertEqual(len(state['diagnostics']), 2)
+        with (self.logs.directory / 'readings.csv').open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(sum(r['parse_status'] == 'diagnostic' for r in rows), 2)
+
     def test_read_only_http_api(self):
         self.report([3.7] * 6)
         Handler = handler_for(self.monitor)

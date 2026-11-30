@@ -7,6 +7,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / ".build" / "voltage-host-tests"
 TESTS = {
+    "reader": ["tests/host/test_bq79600_reader.c", "Core/Src/Voltage/bq79600_reader.c", "Core/Src/Voltage/bq79616_measurement.c", "Core/Src/Voltage/bq796xx_protocol.c"],
     "protocol": ["tests/host/test_bq796xx_protocol.c", "Core/Src/Voltage/bq796xx_protocol.c"],
     "measurement": ["tests/host/test_bq79616_measurement.c", "Core/Src/Voltage/bq79616_measurement.c", "Core/Src/Voltage/bq796xx_protocol.c"],
     "display": ["tests/host/test_voltage_display.c", "Core/Src/voltage_display.c"],
